@@ -109,6 +109,13 @@ class RouteApiTests(APISimpleTestCase):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.json()["error"]["code"], "starting_fuel_unavailable")
 
+    def test_demo_page_is_served_at_the_root(self) -> None:
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response["Content-Type"])
+        self.assertIn(b"/api/v1/route", response.content)
+
     def test_invalid_body_is_400_with_error_envelope(self) -> None:
         response = self.post({"start": 123})
 

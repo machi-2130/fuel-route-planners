@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuel Route Planner</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; color: #222; }
+  header { padding: 12px 20px; border-bottom: 1px solid #ddd; }
+  h1 { font-size: 18px; margin: 0; }
+  form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 14px 20px 6px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  label.check { flex-direction: row; align-items: center; padding-bottom: 7px; }
+  input[type=text] { width: 220px; padding: 6px 8px; }
+  button { padding: 7px 16px; cursor: pointer; }
+  .hint { padding: 0 20px; font-size: 12px; color: #666; }
+  #status { padding: 8px 20px 0; min-height: 20px; font-size: 14px; }
+  #status.error { color: #b00020; }
+  #summary { padding: 4px 20px; font-size: 14px; }
+  #map { height: 420px; margin: 10px 20px; border: 1px solid #ddd; }
+  table { border-collapse: collapse; margin: 0 20px 24px; font-size: 13px; }
+  th, td { border: 1px solid #ddd; padding: 4px 8px; text-align: right; }
+  th:nth-child(-n+3), td:nth-child(-n+3) { text-align: left; }
+</style>
+</head>
+<body>
+<header><h1>Fuel Route Planner</h1></header>
+
+<form id="form">
+  <label>Start <input type="text" id="start" value="New York, NY" required></label>
+  <label>Finish <input type="text" id="finish" value="Los Angeles, CA" required></label>
+  <label class="check"><input type="checkbox" id="include-start">&nbsp;Count the starting tank</label>
+  <button type="submit">Plan route</button>
+</form>
+<div class="hint">Use "City, ST" or "lat, lng". Contiguous USA only. API: POST /api/v1/route</div>
+
+<div id="status"></div>
+<div id="summary"></div>
+<div id="map"></div>
+
+<table id="stops" hidden>
+  <thead>
+    <tr><th>#</th><th>Stop</th><th>City</th><th>Mile</th><th>Gallons</th><th>$/gal</th><th>Cost</th></tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const form = document.getElementById("form");
+  const statusBox = document.getElementById("status");
+  const summary = document.getElementById("summary");
+  const table = document.getElementById("stops");
+
+  const map = L.map("map").setView([39.5, -98.35], 4);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18,
+    attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+  let routeLayer = null;
+
+  function parseLocation(text) {
+    const match = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+    return match ? { lat: Number(match[1]), lng: Number(match[2]) } : text.trim();
+  }
+
+  function setStatus(text, isError) {
+    statusBox.textContent = text;
+    statusBox.className = isError ? "error" : "";
+  }
+
+  function showResult(data) {
+    const hours = Math.round(data.duration_minutes / 6) / 10;
+    let text = `${data.distance_miles} mi, about ${hours} h, ${data.gallons_burned} gal burned. ` +
+      `Total fuel cost: $${data.total_fuel_cost.toFixed(2)}`;
+    if (data.starting_fuel_included) {
+      text += ` (includes $${data.starting_fuel_cost.toFixed(2)} for the starting tank)`;
+    }
+    summary.textContent = data.fuel_stops.length ? text : `${text}. No fuel stops needed.`;
+
+    const rows = data.fuel_stops.map((stop, index) => {
+      const row = document.createElement("tr");
+      const cells = [
+        index + 1,
+        stop.name,
+        `${stop.city}, ${stop.state}`,
+        stop.mile_marker,
+        stop.gallons_purchased,
+        stop.price_per_gallon,
+        `$${stop.cost.toFixed(2)}`,
+      ];
+      for (const value of cells) {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      }
+      return row;
+    });
+    table.tBodies[0].replaceChildren(...rows);
+    table.hidden = rows.length === 0;
+
+    if (routeLayer) routeLayer.remove();
+    routeLayer = L.geoJSON(data.map, {
+      style: { color: "#1a56db", weight: 4 },
+      onEachFeature: (feature, layer) => {
+        if (feature.geometry.type !== "Point") return;
+        const p = feature.properties;
+        const box = document.createElement("div");
+        box.textContent = `${p.order}. ${p.name}: $${p.price_per_gallon}/gal, $${p.cost.toFixed(2)}`;
+        layer.bindPopup(box);
+      },
+    }).addTo(map);
+    map.fitBounds(routeLayer.getBounds());
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    setStatus("Planning route...");
+    try {
+      const response = await fetch("/api/v1/route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          start: parseLocation(document.getElementById("start").value),
+          finish: parseLocation(document.getElementById("finish").value),
+          include_starting_fuel: document.getElementById("include-start").checked,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const error = data.error;
+        setStatus(error.details ? `${error.message} ${JSON.stringify(error.details)}` : error.message, true);
+        return;
+      }
+      setStatus("");
+      showResult(data);
+    } catch (error) {
+      setStatus("Could not reach the server.", true);
+    }
+  });
+</script>
+</body>
+</html>

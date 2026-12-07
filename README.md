@@ -12,9 +12,11 @@ python -m venv .venv && .venv/Scripts/activate        # source .venv/bin/activat
 pip install -r requirements.txt
 
 cp .env.example .env                                    # then fill in ORS_API_KEY (free key: openrouteservice.org)
-python manage.py test planner                           # 32 tests, no network or database needed
+python manage.py test planner                           # 33 tests, no network or database needed
 python manage.py runserver
 ```
+
+Then open <http://127.0.0.1:8000/> for a small page where you enter a start and finish and see the cost, the fuel stops and the route on a map. It calls the same API described below.
 
 The routing base URL defaults to `https://api.heigit.org/openrouteservice` (the old `api.openrouteservice.org` host was shut down on 2026-11-24). Override it with `ORS_BASE_URL` if it moves again.
 
@@ -79,10 +81,6 @@ view -> TripPlanner -> LocationResolver      "City, ST" / lat,lng -> Coordinate 
 - Optimizer: the classic gas-station greedy. The car starts with a full tank. At each stop it buys just enough to reach the nearest cheaper stop within range; if none is in range it fills up and drives to the cheapest stop within range. The start and destination are treated as free stops, so one rule covers every case. A unit test compares it with an exact DP solver on 400 random trips.
 - Speed: datasets load into memory once per process. `RouteIndex` buckets stops and route points on a spatial grid (no per-stop scan of the route) and resamples the route to about 0.5-2 mile spacing. NY to LA (2,800 mi, 35k route points) takes about 25 ms of local compute. Repeat trips skip the provider call via the Django cache. Responses are gzipped.
 - Layout: services take their dependencies through the constructor. `container.py` is the only place that builds concrete objects. `RoutingClient` is a `Protocol`, so the provider is swappable and tests use a fake.
-
-### Sync, not async
-
-The request does one blocking HTTP call plus CPU-bound work (matching and optimizing). The GIL means threads or `async` give no parallelism for the CPU part, and the single provider call does not justify an async stack. The view is plain sync. Throughput scales with gunicorn worker processes, each with its own copy of the in-memory data. Async would only pay off for many concurrent slow I/O waits per process, which this service does not have.
 
 ## Data
 

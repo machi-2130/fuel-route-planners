@@ -1,7 +1,9 @@
 """HTTP layer: request validation, the view, the JSON response body, and the error handler."""
 import logging
+from pathlib import Path
 from typing import Any
 
+from django.http import HttpRequest, HttpResponse
 from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -77,6 +79,14 @@ class RouteView(APIView):
             include_starting_fuel=serializer.validated_data["include_starting_fuel"],
         )
         return Response(trip_to_payload(trip))
+
+
+_DEMO_PAGE = Path(__file__).with_name("demo.html").read_text(encoding="utf-8")
+
+
+def demo_page(request: HttpRequest) -> HttpResponse:
+    """A small form and map for trying the API from a browser."""
+    return HttpResponse(_DEMO_PAGE)
 
 
 def trip_to_payload(trip: PlannedTrip) -> dict[str, Any]:
