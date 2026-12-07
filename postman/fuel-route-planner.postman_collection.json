@@ -1,0 +1,115 @@
+{
+  "info": {
+    "name": "Fuel Route Planner",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{ "key": "baseUrl", "value": "http://127.0.0.1:8000" }],
+  "item": [
+    {
+      "name": "Long trip: New York to Los Angeles (city names)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/route",
+        "body": { "mode": "raw", "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\"\n}" }
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "const body = pm.response.json();",
+          "pm.test('200 OK', () => pm.response.to.have.status(200));",
+          "pm.test('needs several fuel stops', () => pm.expect(body.fuel_stops.length).to.be.above(3));",
+          "pm.test('cost equals sum of stops', () => {",
+          "  const sum = body.fuel_stops.reduce((total, stop) => total + stop.cost, 0);",
+          "  pm.expect(Math.abs(sum - body.total_fuel_cost)).to.be.below(0.5);",
+          "});",
+          "pm.test('burned = distance / 10', () => pm.expect(body.gallons_burned).to.be.closeTo(body.distance_miles / 10, 0.1));",
+          "pm.test('map is GeoJSON with route first', () => pm.expect(body.map.features[0].geometry.type).to.eql('LineString'));"
+        ] }
+      }]
+    },
+    {
+      "name": "Coordinates input: Chicago to Dallas",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/route",
+        "body": { "mode": "raw", "raw": "{\n  \"start\": { \"lat\": 41.8781, \"lng\": -87.6298 },\n  \"finish\": { \"lat\": 32.7767, \"lng\": -96.7970 }\n}" }
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "pm.test('200 OK', () => pm.response.to.have.status(200));",
+          "pm.test('has total cost', () => pm.expect(pm.response.json().total_fuel_cost).to.be.a('number'));"
+        ] }
+      }]
+    },
+    {
+      "name": "Include the initial full tank cost",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/route",
+        "body": { "mode": "raw", "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\",\n  \"include_starting_fuel\": true\n}" }
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "const body = pm.response.json();",
+          "pm.test('200 OK', () => pm.response.to.have.status(200));",
+          "pm.test('starting tank is included', () => {",
+          "  pm.expect(body.starting_fuel_included).to.eql(true);",
+          "  pm.expect(body.fuel_stops[0].is_starting_fuel).to.eql(true);",
+          "});"
+        ] }
+      }]
+    },
+    {
+      "name": "Short trip under 500 miles: no stops, $0",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/route",
+        "body": { "mode": "raw", "raw": "{\n  \"start\": \"Dallas, TX\",\n  \"finish\": \"Austin, TX\"\n}" }
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "const body = pm.response.json();",
+          "pm.test('200 OK', () => pm.response.to.have.status(200));",
+          "pm.test('no stops, no cost', () => { pm.expect(body.fuel_stops).to.have.length(0); pm.expect(body.total_fuel_cost).to.eql(0); });"
+        ] }
+      }]
+    },
+    {
+      "name": "Error: unknown city (404)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/route",
+        "body": { "mode": "raw", "raw": "{\n  \"start\": \"Atlantis, TX\",\n  \"finish\": \"Austin, TX\"\n}" }
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "pm.test('404 location_not_found', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().error.code).to.eql('location_not_found'); });"
+        ] }
+      }]
+    },
+    {
+      "name": "Error: invalid body (400)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/route",
+        "body": { "mode": "raw", "raw": "{\n  \"start\": 42\n}" }
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "pm.test('400 invalid_request', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().error.code).to.eql('invalid_request'); });"
+        ] }
+      }]
+    }
+  ]
+}
