@@ -5,6 +5,19 @@ Django API that takes a start and finish inside the USA and returns the driving 
 - One external call per request: a single OpenRouteService directions call. Locations, truck stops and the optimizer all run locally on in-memory data.
 - Stack: Python 3.12, Django 6.1, Django REST Framework, `requests`.
 
+## Live demo
+
+- Try it in the browser: <https://fuel-route-planners.onrender.com/>
+- API endpoint: `POST https://fuel-route-planners.onrender.com/api/v1/route`
+
+```bash
+curl -X POST https://fuel-route-planners.onrender.com/api/v1/route \
+  -H "Content-Type: application/json" \
+  -d '{"start": "New York, NY", "finish": "Los Angeles, CA"}'
+```
+
+It runs on a free instance that sleeps when idle, so the first request after a quiet period can take up to a minute.
+
 ## Run it
 
 ```bash
