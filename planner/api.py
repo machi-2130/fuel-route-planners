@@ -21,7 +21,6 @@ from planner.domain import (
     PlannerError,
     RoutingProviderError,
     RoutingTimeout,
-    StartingFuelUnavailable,
 )
 
 logger = logging.getLogger(__name__)
@@ -32,7 +31,6 @@ _STATUS_BY_ERROR: dict[type[PlannerError], int] = {
     LocationNotFound: status.HTTP_404_NOT_FOUND,
     NoRouteFound: status.HTTP_422_UNPROCESSABLE_ENTITY,
     NoFeasibleFuelPlan: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    StartingFuelUnavailable: status.HTTP_422_UNPROCESSABLE_ENTITY,
     RoutingProviderError: status.HTTP_502_BAD_GATEWAY,
     RoutingTimeout: status.HTTP_504_GATEWAY_TIMEOUT,
 }
@@ -64,7 +62,7 @@ class LocationField(serializers.Field):
 class RouteRequestSerializer(serializers.Serializer):
     start = LocationField()
     finish = LocationField()
-    include_starting_fuel = serializers.BooleanField(required=False, default=False)
+    include_starting_fuel = serializers.BooleanField(required=False, default=True)
 
 
 class RouteView(APIView):

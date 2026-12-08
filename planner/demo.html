@@ -30,7 +30,7 @@
 <form id="form">
   <label>Start <input type="text" id="start" value="New York, NY" required></label>
   <label>Finish <input type="text" id="finish" value="Los Angeles, CA" required></label>
-  <label class="check"><input type="checkbox" id="include-start">&nbsp;Count the starting tank</label>
+  <label class="check"><input type="checkbox" id="include-start" checked>&nbsp;Include the starting tank</label>
   <button type="submit">Plan route</button>
 </form>
 <div class="hint">Use "City, ST" or "lat, lng". Contiguous USA only. API: POST /api/v1/route</div>
@@ -53,12 +53,19 @@
   const summary = document.getElementById("summary");
   const table = document.getElementById("stops");
 
-  const map = L.map("map").setView([39.5, -98.35], 4);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 18,
-    attribution: "&copy; OpenStreetMap contributors",
-  }).addTo(map);
+  // The map library is loaded from a CDN. If it is blocked, the form and the results still work.
+  let map = null;
+  if (typeof L !== "undefined") {
+    map = L.map("map").setView([39.5, -98.35], 4);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap contributors",
+    }).addTo(map);
+  } else {
+    document.getElementById("map").textContent = "The map could not be loaded. The results above and below still work.";
+  }
   let routeLayer = null;
+  let busy = false;
 
   function parseLocation(text) {
     const match = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
@@ -100,6 +107,7 @@
     table.tBodies[0].replaceChildren(...rows);
     table.hidden = rows.length === 0;
 
+    if (!map) return;
     if (routeLayer) routeLayer.remove();
     routeLayer = L.geoJSON(data.map, {
       style: { color: "#1a56db", weight: 4 },
@@ -116,6 +124,9 @@
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (busy) return;
+    busy = true;
+    form.querySelector("button").disabled = true;
     setStatus("Planning route...");
     try {
       const response = await fetch("/api/v1/route", {
@@ -137,6 +148,9 @@
       showResult(data);
     } catch (error) {
       setStatus("Could not reach the server.", true);
+    } finally {
+      busy = false;
+      form.querySelector("button").disabled = false;
     }
   });
 </script>

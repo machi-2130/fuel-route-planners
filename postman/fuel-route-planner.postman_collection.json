@@ -3,7 +3,7 @@
     "name": "Fuel Route Planner",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "variable": [{ "key": "baseUrl", "value": "http://127.0.0.1:8000" }],
+  "variable": [{ "key": "baseUrl", "value": "https://fuel-route-planners.onrender.com" }],
   "item": [
     {
       "name": "Long trip: New York to Los Angeles (city names)",
@@ -11,7 +11,7 @@
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "url": "{{baseUrl}}/api/v1/route",
-        "body": { "mode": "raw", "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\"\n}" }
+        "body": { "mode": "raw", "raw": "{\n  \"start\": \"New York, NY\",\n  \"finish\": \"Los Angeles, CA\",\n  \"include_starting_fuel\": false\n}" }
       },
       "event": [{
         "listen": "test",
@@ -70,7 +70,7 @@
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "url": "{{baseUrl}}/api/v1/route",
-        "body": { "mode": "raw", "raw": "{\n  \"start\": \"Dallas, TX\",\n  \"finish\": \"Austin, TX\"\n}" }
+        "body": { "mode": "raw", "raw": "{\n  \"start\": \"Dallas, TX\",\n  \"finish\": \"Austin, TX\",\n  \"include_starting_fuel\": false\n}" }
       },
       "event": [{
         "listen": "test",

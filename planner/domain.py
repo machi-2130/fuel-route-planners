@@ -83,12 +83,6 @@ class NoFeasibleFuelPlan(PlannerError):
     code = "no_feasible_fuel_plan"
 
 
-class StartingFuelUnavailable(PlannerError):
-    """No priced truck stop is available near the trip origin."""
-
-    code = "starting_fuel_unavailable"
-
-
 class RoutingProviderError(PlannerError):
     code = "routing_provider_error"
 

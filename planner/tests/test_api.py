@@ -9,6 +9,7 @@ from planner.domain import (
     Route,
     RoutingProviderError,
     RoutingTimeout,
+    StopOnRoute,
     TruckStop,
 )
 from planner.repositories import CityRepository, TruckStopRepository, place_key
@@ -97,17 +98,37 @@ class RouteApiTests(APISimpleTestCase):
         self.assertEqual(body["map"]["features"][1]["properties"]["kind"], "starting_fuel")
         self.assertAlmostEqual(body["total_fuel_cost"], sum(stop["cost"] for stop in body["fuel_stops"]))
 
-    def test_initial_fuel_cost_requires_a_priced_stop_near_start(self) -> None:
-        response = self.post(
-            {
-                "start": "Denver, CO",
-                "finish": "Kansas City, MO",
-                "include_starting_fuel": True,
-            }
-        )
+    def test_starting_tank_is_included_by_default_when_a_stop_is_near_the_start(self) -> None:
+        with patch(
+            "planner.api.get_trip_planner",
+            return_value=planner_with(StubRouting(), STOPS_WITH_START),
+        ):
+            response = self.client.post(URL, {"start": "Denver, CO", "finish": "Kansas City, MO"}, format="json")
 
-        self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json()["error"]["code"], "starting_fuel_unavailable")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["starting_fuel_included"])
+        self.assertEqual(response.json()["starting_fuel_cost"], 125.0)
+
+    def test_starting_tank_is_left_out_when_no_stop_is_near_the_start(self) -> None:
+        response = self.post({"start": "Denver, CO", "finish": "Kansas City, MO", "include_starting_fuel": True})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["starting_fuel_included"])
+        self.assertEqual(response.json()["starting_fuel_cost"], 0)
+
+    def test_starting_tank_can_be_turned_off(self) -> None:
+        with patch(
+            "planner.api.get_trip_planner",
+            return_value=planner_with(StubRouting(), STOPS_WITH_START),
+        ):
+            response = self.client.post(
+                URL,
+                {"start": "Denver, CO", "finish": "Kansas City, MO", "include_starting_fuel": False},
+                format="json",
+            )
+
+        self.assertFalse(response.json()["starting_fuel_included"])
+        self.assertEqual(response.json()["starting_fuel_cost"], 0)
 
     def test_demo_page_is_served_at_the_root(self) -> None:
         response = self.client.get("/")
@@ -154,3 +175,29 @@ class RouteApiTests(APISimpleTestCase):
 
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.json()["error"]["code"], "no_feasible_fuel_plan")
+
+
+class FixedIndex:
+    """Route index that returns the given stops, so a test controls the exact mile markers."""
+
+    def __init__(self, *stops: StopOnRoute) -> None:
+        self._stops = list(stops)
+
+    def stops_along(self, route: Route) -> list[StopOnRoute]:
+        return self._stops
+
+
+class StartingFuelSearchDistanceTests(APISimpleTestCase):
+    def plan_with_start_stop_at(self, mile_marker: float):
+        start_stop = StopOnRoute(TruckStop(1, "Start", "I-70", "Town", "KS", 2.5, Coordinate(39.5, -110.0)), mile_marker)
+        middle_stop = StopOnRoute(TruckStop(2, "Middle", "I-70", "Town", "KS", 3.0, Coordinate(39.5, -100.0)), 500.0)
+        planner = TripPlanner(
+            LocationResolver(CITIES), StubRouting(), FixedIndex(start_stop, middle_stop), FuelOptimizer(500, 10)
+        )
+        return planner.plan("Denver, CO", "Kansas City, MO")
+
+    def test_a_stop_exactly_ten_route_miles_from_the_start_counts(self) -> None:
+        self.assertTrue(self.plan_with_start_stop_at(10.0).plan.starting_fuel_included)
+
+    def test_a_stop_just_past_ten_route_miles_does_not(self) -> None:
+        self.assertFalse(self.plan_with_start_stop_at(10.01).plan.starting_fuel_included)

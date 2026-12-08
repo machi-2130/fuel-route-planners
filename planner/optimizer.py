@@ -17,11 +17,7 @@ class _Node:
 
 
 class FuelOptimizer:
-    """Plans purchases for a vehicle that starts with a full tank and must reach the destination.
-
-    The start and destination are modelled as free (price 0) stops, so one rule covers every case:
-    at each stop, buy just enough to reach the nearest cheaper stop within range; if none is in
-    range, fill up and drive to the cheapest stop within range.
+    """Plans purchases for a vehicle that starts with a full tank and must reach the destination. 
     """
 
     def __init__(self, range_miles: float, miles_per_gallon: float) -> None:
@@ -39,7 +35,7 @@ class FuelOptimizer:
         starting_fuel_cost = 0.0
         purchases: list[FuelPurchase] = []
         if initial_fill_stop is not None:
-            gallons = self._range / self._mpg
+            gallons = min(self._range, trip_miles) / self._mpg  # a short trip only burns part of the tank
             starting_fuel_cost = gallons * initial_fill_stop.stop.price_per_gallon
             purchases.append(
                 FuelPurchase(

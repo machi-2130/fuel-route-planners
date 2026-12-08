@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest import TestCase
 
 from planner.domain import Coordinate, LocationNotFound
@@ -32,3 +33,20 @@ class LocationResolverTests(TestCase):
     def test_rejects_text_without_state(self) -> None:
         with self.assertRaises(LocationNotFound):
             self.resolver.resolve("Dallas")
+
+
+class BundledCityDataTests(TestCase):
+    """Checks on the generated planner/data/cities.csv itself."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.cities = CityRepository.from_csv(Path(__file__).resolve().parents[1] / "data" / "cities.csv")
+
+    def test_everyday_names_for_long_census_names_resolve(self) -> None:
+        for city, state in [("Nashville", "TN"), ("Lexington", "KY"), ("Boise", "ID")]:
+            with self.subTest(city=city):
+                self.assertIsNotNone(self.cities.find(city, state))
+
+    def test_san_francisco_point_is_on_land_not_in_the_pacific(self) -> None:
+        self.assertGreater(self.cities.find("San Francisco", "CA").lng, -122.6)

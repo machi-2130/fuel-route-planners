@@ -1,9 +1,9 @@
 """Orchestrates one trip: resolve locations, fetch the route, pick fuel stops."""
-from planner.domain import Coordinate, PlannedTrip, StartingFuelUnavailable
-from planner.routing import RoutingClient
+from planner.domain import Coordinate, PlannedTrip
 from planner.location_resolver import LocationResolver
 from planner.optimizer import FuelOptimizer
 from planner.route_index import RouteIndex
+from planner.routing import RoutingClient
 
 
 class TripPlanner:
@@ -25,23 +25,14 @@ class TripPlanner:
         self,
         start: Coordinate | str,
         finish: Coordinate | str,
-        include_starting_fuel: bool = False,
+        include_starting_fuel: bool = True,
     ) -> PlannedTrip:
+        """Starting fuel is priced at the cheapest stop near the start; with no such stop it is left out."""
         route = self._routing.get_route(self._resolver.resolve(start), self._resolver.resolve(finish))
         stops = self._route_index.stops_along(route)
+        start_stops = [stop for stop in stops if 0.0 <= stop.mile_marker <= self._starting_fuel_search_miles]
         initial_fill_stop = None
-        if include_starting_fuel:
-            start_stops = [
-                stop for stop in stops if 0.0 <= stop.mile_marker <= self._starting_fuel_search_miles
-            ]
-            if not start_stops:
-                raise StartingFuelUnavailable(
-                    f"No truck stop with a fuel price was found within "
-                    f"{self._starting_fuel_search_miles:.0f} route miles of the start."
-                )
-            initial_fill_stop = min(
-                start_stops,
-                key=lambda stop: (stop.stop.price_per_gallon, stop.mile_marker),
-            )
+        if include_starting_fuel and start_stops:
+            initial_fill_stop = min(start_stops, key=lambda stop: (stop.stop.price_per_gallon, stop.mile_marker))
         plan = self._optimizer.plan(stops, route.distance_miles, initial_fill_stop)
         return PlannedTrip(route, plan)

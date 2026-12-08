@@ -64,6 +64,18 @@ class FuelOptimizerTests(TestCase):
 
         self.assertEqual(plan.purchases, ())
 
+    def test_starting_tank_on_a_long_trip_is_a_full_tank(self) -> None:
+        plan = self.optimizer.plan([stop_at(400, 3.0)], trip_miles=800, initial_fill_stop=stop_at(0, 3.0))
+
+        self.assertAlmostEqual(plan.starting_fuel_cost, 150)  # 50 gallons
+        self.assertAlmostEqual(plan.total_cost, 240)  # plus 30 gallons at mile 400
+
+    def test_starting_tank_on_a_short_trip_pays_only_for_fuel_burned(self) -> None:
+        plan = self.optimizer.plan([], trip_miles=200, initial_fill_stop=stop_at(0, 3.0))
+
+        self.assertAlmostEqual(plan.starting_fuel_cost, 60)  # 20 gallons, not 50
+        self.assertAlmostEqual(plan.total_cost, 60)
+
     def test_matches_exact_dp_solution_on_random_trips(self) -> None:
         rng = random.Random(7)
         tank = 20

@@ -15,6 +15,15 @@ _PLACE_SUFFIXES = (
     "urban county", "zona urbana", "comunidad", "municipality", "township", "borough", "village",
     "town", "city", "cdp", "ccd", "plantation",
 )
+# The Census internal point of San Francisco is in the Pacific (the Farallon Islands belong to the
+# city), so the routing service finds no road near it.
+_CENTROID_OVERRIDES = {place_key("San Francisco", "CA"): Coordinate(37.7749, -122.4194)}
+# Everyday names for places the Census lists under a longer name.
+_ALIASES = {
+    ("Nashville", "TN"): ("Nashville-Davidson", "TN"),
+    ("Lexington", "KY"): ("Lexington-Fayette", "KY"),
+    ("Boise", "ID"): ("Boise City", "ID"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +61,13 @@ def load_gazetteer(*paths: Path) -> dict[PlaceKey, Place]:
     for path in paths:
         for key, place in _load_one(path).items():
             merged.setdefault(key, place)
+    for key, location in _CENTROID_OVERRIDES.items():
+        if key in merged:
+            merged[key] = Place(merged[key].state, merged[key].name, location)
+    for (name, state), official in _ALIASES.items():
+        target = merged.get(place_key(*official))
+        if target is not None:
+            merged.setdefault(place_key(name, state), Place(state, name, target.location))
     return merged
 
 
